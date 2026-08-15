@@ -1,30 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Outlet, Link, useLocation } from 'react-router-dom';
-import { 
-  LayoutDashboard, 
-  Activity,
-  Calendar, 
-  Store, 
-  Package, 
-  Users, 
-  Settings, 
-  QrCode,
-  Menu,
-  Bell,
-  Moon,
-  Sun,
-  Globe,
-  Clock,
-  StickyNote,
-  User as UserIcon,
-  LogOut,
-  ChevronLeft,
-  ChevronRight,
-  X,
-  Plus
+import {
+  LayoutDashboard, Activity, Calendar, Store, Package, Users, Settings, QrCode,
+  Bell, Moon, Sun, Globe, Clock, StickyNote, LogOut, ChevronLeft, ChevronRight, X, Plus, Menu
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useStore } from '../store';
+import { useI18n } from '@/src/i18n';
+import { LanguageSwitcher } from '@/components/LanguageSwitcher';
+import { MobileNav } from '@/components/MobileNav';
+import { STORAGE_KEYS, loadFromStorage, saveToStorage } from '@/lib/storage';
 
 // Basic click-outside hook
 function useOnClickOutside(ref: React.RefObject<HTMLElement | null>, handler: () => void) {
@@ -44,10 +29,12 @@ function useOnClickOutside(ref: React.RefObject<HTMLElement | null>, handler: ()
 
 export const DashboardLayout: React.FC = () => {
   const location = useLocation();
-  const { currentUser, logout, notes, addNote, deleteNote, updateNote } = useStore();
-  
+  const { currentUser, logout, notes, addNote, deleteNote, leads } = useStore();
+  const { t, formatDate, formatTime } = useI18n();
+
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-  const [isDarkMode, setIsDarkMode] = useState(() => document.documentElement.classList.contains('dark'));
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [isDarkMode, setIsDarkMode] = useState(() => loadFromStorage(STORAGE_KEYS.darkMode, false));
   
   // Dropdown states
   const [activeDropdown, setActiveDropdown] = useState<'clock' | 'notes' | 'notifications' | 'profile' | null>(null);
@@ -88,7 +75,22 @@ export const DashboardLayout: React.FC = () => {
   useEffect(() => {
     if (isDarkMode) document.documentElement.classList.add('dark');
     else document.documentElement.classList.remove('dark');
+    saveToStorage(STORAGE_KEYS.darkMode, isDarkMode);
   }, [isDarkMode]);
+
+  const recentLeads = leads.slice(0, 5);
+  const newLeadCount = leads.filter(l => l.status === 'new').length;
+
+  const navigation = [
+    { name: t('nav.dashboard'), href: '/dashboard', icon: LayoutDashboard },
+    { name: t('nav.analytics'), href: '/dashboard/analytics', icon: Activity },
+    { name: t('nav.events'), href: '/dashboard/events', icon: Calendar },
+    { name: t('nav.booths'), href: '/dashboard/booths', icon: Store },
+    { name: t('nav.products'), href: '/dashboard/products', icon: Package },
+    { name: t('nav.leads'), href: '/dashboard/leads', icon: Users },
+    { name: t('nav.qr'), href: '/dashboard/qr', icon: QrCode },
+    { name: t('nav.settings'), href: '/dashboard/settings', icon: Settings },
+  ];
 
   const toggleDropdown = (name: typeof activeDropdown) => {
     setActiveDropdown(activeDropdown === name ? null : name);
@@ -110,17 +112,6 @@ export const DashboardLayout: React.FC = () => {
     setExpenseEvent('');
   };
 
-  const navigation = [
-    { name: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
-    { name: 'Analytics', href: '/dashboard/analytics', icon: Activity },
-    { name: 'Events', href: '/dashboard/events', icon: Calendar },
-    { name: 'Booths', href: '/dashboard/booths', icon: Store },
-    { name: 'Products', href: '/dashboard/products', icon: Package },
-    { name: 'Leads', href: '/dashboard/leads', icon: Users },
-    { name: 'QR Generator', href: '/dashboard/qr', icon: QrCode },
-    { name: 'Settings', href: '/dashboard/settings', icon: Settings },
-  ];
-
   return (
     <div className="flex min-h-screen w-full bg-slate-50 dark:bg-slate-950 font-sans transition-colors duration-200">
       {/* Sidebar */}
@@ -133,7 +124,7 @@ export const DashboardLayout: React.FC = () => {
         <div className="h-16 flex items-center justify-between px-6 border-b border-slate-200/60 dark:border-slate-800/60 shrink-0">
           {!isSidebarCollapsed && (
             <Link to="/" className="font-extrabold text-[22px] tracking-tight bg-gradient-to-r from-indigo-600 to-violet-600 bg-clip-text text-transparent">
-              EventCapture
+              {t('brand.name')}
             </Link>
           )}
           {isSidebarCollapsed && (
@@ -181,9 +172,12 @@ export const DashboardLayout: React.FC = () => {
         {/* Top Header */}
         <header className="h-16 flex items-center justify-between px-4 lg:px-8 border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md z-20 shrink-0">
           <div className="flex items-center gap-4">
-            <div className="md:hidden">
+            <div className="md:hidden flex items-center gap-2">
+              <button onClick={() => setMobileNavOpen(true)} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800" aria-label={t('nav.menu')}>
+                <Menu className="w-5 h-5" />
+              </button>
               <Link to="/" className="font-extrabold text-xl text-indigo-600 dark:text-indigo-400">
-                LC
+                {t('brand.name')}
               </Link>
             </div>
             <div className="hidden md:flex items-center text-sm text-slate-500 font-medium">
@@ -240,6 +234,9 @@ export const DashboardLayout: React.FC = () => {
               <Bell className="w-5 h-5" />
               <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-red-500 border-2 border-white dark:border-slate-900" />
             </button>
+
+            {/* Language Switcher */}
+            <LanguageSwitcher />
 
             {/* Theme Toggle */}
             <button 
@@ -384,20 +381,21 @@ export const DashboardLayout: React.FC = () => {
             {activeDropdown === 'notifications' && (
               <div className="absolute top-full right-0 mt-2 w-80 bg-white dark:bg-slate-900 rounded-xl shadow-xl border border-slate-200 dark:border-slate-800 overflow-hidden z-50 animate-in slide-in-from-top-2">
                 <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
-                  <span className="font-semibold text-sm">Notifications</span>
-                  <span className="text-xs text-indigo-600 bg-indigo-50 dark:bg-indigo-900/30 dark:text-indigo-400 px-2 py-0.5 rounded-full">2 New</span>
+                  <span className="font-semibold text-sm">{t('common.notifications')}</span>
+                  {newLeadCount > 0 && (
+                    <span className="text-xs text-indigo-600 bg-indigo-50 dark:bg-indigo-900/30 dark:text-indigo-400 px-2 py-0.5 rounded-full">{newLeadCount} New</span>
+                  )}
                 </div>
                 <div className="max-h-[60vh] overflow-y-auto">
-                  <div className="p-4 border-b border-slate-50 dark:border-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
-                    <p className="text-sm font-medium text-slate-900 dark:text-slate-100">New lead captured!</p>
-                    <p className="text-xs text-slate-500 mt-1">John Doe from TechCorp expressed interest.</p>
-                    <p className="text-[10px] text-slate-400 mt-2">2 minutes ago</p>
-                  </div>
-                  <div className="p-4 hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors opacity-70">
-                    <p className="text-sm font-medium text-slate-900 dark:text-slate-100">Event successfully synced</p>
-                    <p className="text-xs text-slate-500 mt-1">SaaS Expo is now in your Google Calendar.</p>
-                    <p className="text-[10px] text-slate-400 mt-2">1 hour ago</p>
-                  </div>
+                  {recentLeads.length > 0 ? recentLeads.map(lead => (
+                    <div key={lead.id} className="p-4 border-b border-slate-50 dark:border-slate-800/50 hover:bg-slate-50 dark:hover:bg-slate-800/30 transition-colors">
+                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100">{t('common.newLead')}</p>
+                      <p className="text-xs text-slate-500 mt-1">{lead.name} from {lead.company}</p>
+                      <p className="text-[10px] text-slate-400 mt-2">{formatTime(lead.timestamp)}</p>
+                    </div>
+                  )) : (
+                    <div className="p-6 text-center text-sm text-slate-400">{t('common.noNotifications')}</div>
+                  )}
                 </div>
               </div>
             )}
@@ -411,7 +409,7 @@ export const DashboardLayout: React.FC = () => {
                 <div className="p-2">
                   <button onClick={logout} className="w-full flex items-center gap-3 px-3 py-2 text-sm text-red-600 hover:bg-red-50 dark:hover:bg-red-500/10 rounded-md transition-colors">
                     <LogOut className="w-4 h-4" />
-                    Sign Out
+                    {t('nav.signOut')}
                   </button>
                 </div>
               </div>
@@ -427,6 +425,7 @@ export const DashboardLayout: React.FC = () => {
           </div>
         </div>
       </main>
+      <MobileNav open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
     </div>
   );
 };

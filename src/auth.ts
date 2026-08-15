@@ -12,6 +12,13 @@ provider.addScope('https://www.googleapis.com/auth/calendar.events');
 let isSigningIn = false;
 let cachedAccessToken: string | null = null;
 
+const TOKEN_KEY = 'lc_google_token';
+
+// Restore token from session storage on load
+try {
+  cachedAccessToken = sessionStorage.getItem(TOKEN_KEY);
+} catch { /* ignore */ }
+
 export const initAuth = (
   onAuthSuccess?: (user: User, token: string) => void,
   onAuthFailure?: () => void
@@ -19,14 +26,15 @@ export const initAuth = (
   return onAuthStateChanged(auth, async (user: User | null) => {
     if (user) {
       if (cachedAccessToken) {
-        if (onAuthSuccess) onAuthSuccess(user, cachedAccessToken);
+        onAuthSuccess?.(user, cachedAccessToken);
       } else if (!isSigningIn) {
-        cachedAccessToken = null;
-        if (onAuthFailure) onAuthFailure();
+        // User has Firebase session but no OAuth token — needs re-login for calendar
+        onAuthFailure?.();
       }
     } else {
       cachedAccessToken = null;
-      if (onAuthFailure) onAuthFailure();
+      try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
+      onAuthFailure?.();
     }
   });
 };
@@ -41,8 +49,9 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
     }
 
     cachedAccessToken = credential.accessToken;
+    try { sessionStorage.setItem(TOKEN_KEY, cachedAccessToken); } catch { /* ignore */ }
     return { user: result.user, accessToken: cachedAccessToken };
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Sign in error:', error);
     throw error;
   } finally {
@@ -53,8 +62,14 @@ export const googleSignIn = async (): Promise<{ user: User; accessToken: string 
 export const googleSignOut = async () => {
   await auth.signOut();
   cachedAccessToken = null;
+  try { sessionStorage.removeItem(TOKEN_KEY); } catch { /* ignore */ }
 };
 
 export const getAccessToken = async (): Promise<string | null> => {
   return cachedAccessToken;
+};
+
+export const setAccessToken = (token: string) => {
+  cachedAccessToken = token;
+  try { sessionStorage.setItem(TOKEN_KEY, token); } catch { /* ignore */ }
 };

@@ -5,9 +5,11 @@ import { Users, Store, QrCode, ArrowUpRight, Activity, X, Calendar, DollarSign, 
 import { cn } from '@/lib/utils';
 import { Link } from 'react-router-dom';
 import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip as RechartsTooltip } from 'recharts';
+import { useI18n } from '@/src/i18n';
 
 export default function Dashboard() {
   const { leads, booths, events, notes, addNote, deleteNote } = useStore();
+  const { t, formatTime } = useI18n();
   const [newNoteText, setNewNoteText] = useState('');
   const [newExpenseText, setNewExpenseText] = useState('');
   const [newExpenseAmount, setNewExpenseAmount] = useState('');
@@ -48,14 +50,6 @@ export default function Dashboard() {
   }, {} as Record<string, number>);
   
   let statusData = Object.entries(leadStatusCounts).map(([name, value]) => ({ name, value }));
-  if (statusData.length === 0) {
-    statusData = [
-      { name: 'new', value: 120 },
-      { name: 'contacted', value: 85 },
-      { name: 'qualified', value: 150 },
-      { name: 'lost', value: 24 }
-    ];
-  }
 
   const STATUS_COLORS: Record<string, string> = {
     'new': '#6366f1',
@@ -75,26 +69,28 @@ export default function Dashboard() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center pb-2">
         <div>
-          <h2 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">Overview</h2>
+          <h2 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{t('dashboard.overview')}</h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Real-time capture performance and recent activities.
+            {t('dashboard.overview.desc')}
           </p>
         </div>
+        {leads.length > 0 && (
         <div className="mt-4 sm:mt-0 flex items-center gap-2 text-xs font-medium bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded-full dark:bg-emerald-500/10 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50">
-          <Activity className="w-3.5 h-3.5" /> Live Data Sync Active
+          <Activity className="w-3.5 h-3.5" /> {t('dashboard.syncActive')}
         </div>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Link to="/dashboard/leads" className="block outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded-xl">
           <Card className="shadow-sm border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm hover:shadow-lg hover:-translate-y-1 hover:border-indigo-500/30 transition-all cursor-pointer h-full">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Leads</CardTitle>
+              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500">{t('dashboard.totalLeads')}</CardTitle>
               <Users className="h-4 w-4 text-indigo-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-black text-slate-900 dark:text-slate-100">{leads.length > 0 ? leads.length : 379}</div>
-              <p className="text-xs text-slate-500 mt-1 font-medium">Click to view all captures</p>
+              <div className="text-3xl font-black text-slate-900 dark:text-slate-100">{leads.length}</div>
+              <p className="text-xs text-slate-500 mt-1 font-medium">{t('dashboard.clickView')}</p>
             </CardContent>
           </Card>
         </Link>
@@ -102,13 +98,13 @@ export default function Dashboard() {
         <Link to="/dashboard/leads?status=qualified" className="block outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-xl">
           <Card className="shadow-sm border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm hover:shadow-lg hover:-translate-y-1 hover:border-emerald-500/30 transition-all cursor-pointer h-full">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500">Qualified Leads</CardTitle>
+              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500">{t('dashboard.qualifiedLeads')}</CardTitle>
               <QrCode className="h-4 w-4 text-emerald-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-black text-slate-900 dark:text-slate-100">{leads.length > 0 ? qualifiedLeads : 142}</div>
+              <div className="text-3xl font-black text-slate-900 dark:text-slate-100">{qualifiedLeads}</div>
               <p className="text-xs text-emerald-600 dark:text-emerald-400 flex items-center mt-1 font-medium">
-                <ArrowUpRight className="w-3 h-3 mr-0.5" /> High priority prospects
+                <ArrowUpRight className="w-3 h-3 mr-0.5" /> {t('dashboard.highPriority')}
               </p>
             </CardContent>
           </Card>
@@ -117,12 +113,12 @@ export default function Dashboard() {
         <Link to="/dashboard/booths" className="block outline-none focus-visible:ring-2 focus-visible:ring-amber-500 rounded-xl">
           <Card className="shadow-sm border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm hover:shadow-lg hover:-translate-y-1 hover:border-amber-500/30 transition-all cursor-pointer h-full">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500">Active Booths</CardTitle>
+              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500">{t('dashboard.activeBooths')}</CardTitle>
               <Store className="h-4 w-4 text-amber-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-black text-slate-900 dark:text-slate-100">{booths.length > 0 ? booths.length : 8}</div>
-              <p className="text-xs text-slate-500 mt-1 font-medium">Manage display points</p>
+              <div className="text-3xl font-black text-slate-900 dark:text-slate-100">{booths.length}</div>
+              <p className="text-xs text-slate-500 mt-1 font-medium">{t('dashboard.manageBooths')}</p>
             </CardContent>
           </Card>
         </Link>
@@ -130,12 +126,12 @@ export default function Dashboard() {
         <Link to="/dashboard/events" className="block outline-none focus-visible:ring-2 focus-visible:ring-pink-500 rounded-xl">
           <Card className="shadow-sm border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm hover:shadow-lg hover:-translate-y-1 hover:border-pink-500/30 transition-all cursor-pointer h-full">
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500">Events</CardTitle>
+              <CardTitle className="text-xs font-semibold uppercase tracking-wider text-slate-500">{t('dashboard.events')}</CardTitle>
               <Calendar className="h-4 w-4 text-pink-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-3xl font-black text-slate-900 dark:text-slate-100">{events.length > 0 ? events.length : 3}</div>
-              <p className="text-xs text-slate-500 mt-1 font-medium">Upcoming and active</p>
+              <div className="text-3xl font-black text-slate-900 dark:text-slate-100">{events.length}</div>
+              <p className="text-xs text-slate-500 mt-1 font-medium">{t('dashboard.upcomingEvents')}</p>
             </CardContent>
           </Card>
         </Link>
@@ -144,39 +140,45 @@ export default function Dashboard() {
       <div className="grid gap-4 md:grid-cols-2">
         <Card className="shadow-sm border-slate-200/60 dark:border-slate-800/60 bg-white/50 dark:bg-slate-900/50 backdrop-blur-sm">
           <CardHeader className="pb-2">
-            <CardTitle className="text-sm font-bold">Lead Status Analysis</CardTitle>
-            <CardDescription className="text-xs">Current pipeline distribution</CardDescription>
+            <CardTitle className="text-sm font-bold">{t('dashboard.leadAnalysis')}</CardTitle>
+            <CardDescription className="text-xs">{t('dashboard.pipeline')}</CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="h-[200px] w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie
-                    data={statusData}
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={60}
-                    outerRadius={80}
-                    paddingAngle={5}
-                    dataKey="value"
-                    stroke="none"
-                  >
-                    {statusData.map((entry, index) => (
-                      <Cell key={`cell-${index}`} fill={STATUS_COLORS[entry.name] || PIE_COLORS[index % PIE_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <RechartsTooltip contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', fontSize: '12px'}} />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="grid grid-cols-2 gap-2 mt-4">
-              {statusData.map((entry, index) => (
-                <div key={index} className="flex items-center gap-2 text-[10px] font-medium text-slate-600 dark:text-slate-300">
-                  <div className="w-2 h-2 rounded-full" style={{ backgroundColor: STATUS_COLORS[entry.name] || PIE_COLORS[index % PIE_COLORS.length] }} />
-                  <span className="truncate capitalize">{entry.name}</span>
+            {statusData.length > 0 ? (
+              <>
+                <div className="h-[200px] w-full">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={statusData}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={60}
+                        outerRadius={80}
+                        paddingAngle={5}
+                        dataKey="value"
+                        stroke="none"
+                      >
+                        {statusData.map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={STATUS_COLORS[entry.name] || PIE_COLORS[index % PIE_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <RechartsTooltip contentStyle={{borderRadius: '8px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', fontSize: '12px'}} />
+                    </PieChart>
+                  </ResponsiveContainer>
                 </div>
-              ))}
-            </div>
+                <div className="grid grid-cols-2 gap-2 mt-4">
+                  {statusData.map((entry, index) => (
+                    <div key={index} className="flex items-center gap-2 text-[10px] font-medium text-slate-600 dark:text-slate-300">
+                      <div className="w-2 h-2 rounded-full" style={{ backgroundColor: STATUS_COLORS[entry.name] || PIE_COLORS[index % PIE_COLORS.length] }} />
+                      <span className="truncate capitalize">{entry.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="h-[200px] flex items-center justify-center text-sm text-slate-400">{t('analytics.noData')}</div>
+            )}
           </CardContent>
         </Card>
       </div>
