@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useStore } from '../store';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -6,11 +7,24 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Download, LayoutGrid, List } from 'lucide-react';
+import { useI18n } from '@/src/i18n';
 
 export default function Leads() {
-  const { leads, updateLeadStatus } = useStore();
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const { leads, updateLeadStatus, getProductName } = useStore();
+  const { t, formatDate } = useI18n();
+  const [searchParams] = useSearchParams();
+  const [statusFilter, setStatusFilter] = useState<string>(() => searchParams.get('status') || 'all');
   const [viewMode, setViewMode] = useState<'table' | 'card'>('table');
+
+  useEffect(() => {
+    const status = searchParams.get('status');
+    if (status) setStatusFilter(status);
+  }, [searchParams]);
+
+  const getStatusLabel = (status: string) => {
+    const key = `leads.status.${status}` as 'leads.status.new';
+    return t(key);
+  };
 
   const filteredLeads = statusFilter === 'all' 
     ? leads 
@@ -18,10 +32,10 @@ export default function Leads() {
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'new': return <Badge className="bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 shadow-none">New</Badge>;
-      case 'contacted': return <Badge className="bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 shadow-none">Contacted</Badge>;
-      case 'qualified': return <Badge className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 shadow-none">Qualified</Badge>;
-      case 'lost': return <Badge className="bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 shadow-none">Lost</Badge>;
+      case 'new': return <Badge className="bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200 shadow-none">{getStatusLabel('new')}</Badge>;
+      case 'contacted': return <Badge className="bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 shadow-none">{getStatusLabel('contacted')}</Badge>;
+      case 'qualified': return <Badge className="bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 shadow-none">{getStatusLabel('qualified')}</Badge>;
+      case 'lost': return <Badge className="bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 shadow-none">{getStatusLabel('lost')}</Badge>;
       default: return <Badge variant="outline">{status}</Badge>;
     }
   };
@@ -50,10 +64,8 @@ export default function Leads() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-[26px] font-extrabold tracking-tight text-slate-900 dark:text-slate-100">Leads</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Manage and export your captured leads.
-          </p>
+          <h2 className="text-[26px] font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{t('leads.title')}</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{t('leads.desc')}</p>
         </div>
         <div className="flex items-center gap-2">
           <div className="flex bg-slate-100 p-1 rounded-md border mr-2 shadow-sm">
@@ -79,16 +91,16 @@ export default function Leads() {
               <SelectValue placeholder="Filter by status" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Statuses</SelectItem>
-              <SelectItem value="new">New</SelectItem>
-              <SelectItem value="contacted">Contacted</SelectItem>
-              <SelectItem value="qualified">Qualified</SelectItem>
-              <SelectItem value="lost">Lost</SelectItem>
+              <SelectItem value="all">{t('leads.allStatuses')}</SelectItem>
+              <SelectItem value="new">{getStatusLabel('new')}</SelectItem>
+              <SelectItem value="contacted">{getStatusLabel('contacted')}</SelectItem>
+              <SelectItem value="qualified">{getStatusLabel('qualified')}</SelectItem>
+              <SelectItem value="lost">{getStatusLabel('lost')}</SelectItem>
             </SelectContent>
           </Select>
           <Button variant="outline" onClick={handleExportCSV} className="shadow-sm">
             <Download className="mr-2 h-4 w-4" />
-            Export CSV
+            {t('leads.export')}
           </Button>
         </div>
       </div>
@@ -122,7 +134,7 @@ export default function Leads() {
                     filteredLeads.map((lead) => (
                       <TableRow key={lead.id}>
                         <TableCell className="whitespace-nowrap">
-                          {new Date(lead.timestamp).toLocaleDateString()}
+                          {formatDate(lead.timestamp)}
                         </TableCell>
                         <TableCell className="font-medium">
                           {lead.name}
@@ -131,7 +143,7 @@ export default function Leads() {
                         </TableCell>
                         <TableCell>{lead.company}</TableCell>
                         <TableCell>
-                          <span className="truncate block max-w-[150px]">{lead.productInterest || 'General'}</span>
+                          <span className="truncate block max-w-[150px]">{lead.productInterest ? getProductName(lead.productInterest) : 'General'}</span>
                         </TableCell>
                         <TableCell>{getStatusBadge(lead.status)}</TableCell>
                         <TableCell className="text-right">

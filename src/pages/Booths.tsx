@@ -223,7 +223,7 @@ export default function Booths() {
           ];
 
           return (
-            <Card key={booth.id} className="flex flex-col overflow-hidden relative hover:shadow-md hover:border-indigo-500/50 transition-all cursor-pointer">
+            <Card key={booth.id} className="group flex flex-col overflow-hidden relative hover:shadow-md hover:border-indigo-500/50 transition-all cursor-pointer">
               <div className="absolute top-0 left-0 w-full h-1" style={{ backgroundColor: booth.formConfig?.themeColor || '#4f46e5' }} />
               <CardHeader className="pt-6">
                 <div className="flex justify-between items-start gap-4">

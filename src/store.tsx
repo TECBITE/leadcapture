@@ -1,6 +1,7 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { AppState, Event, Booth, Product, Lead, User, Note } from './types';
-import { initAuth, googleSignIn, googleSignOut, getAccessToken } from './auth';
+import { initAuth, googleSignIn, googleSignOut, getAccessToken, setAccessToken } from './auth';
+import { STORAGE_KEYS, loadFromStorage, saveToStorage } from '@/lib/storage';
 
 interface StoreContextType extends AppState {
   isAuthenticated: boolean;
@@ -23,39 +24,33 @@ interface StoreContextType extends AppState {
   setWebhookUrl: (url: string) => void;
   syncEventsToCalendar: () => Promise<void>;
   syncEventToCalendar: (id: string) => Promise<void>;
+  getProductName: (productId: string) => string;
 }
 
 const StoreContext = createContext<StoreContextType | undefined>(undefined);
 
-// Initial mock data
-const initialEvents: Event[] = [
+const defaultEvents: Event[] = [
   { id: 'evt-1', name: 'Global Tech Summit 2026', date: '2026-09-15', location: 'San Francisco, CA', status: 'upcoming' },
   { id: 'evt-2', name: 'SaaS Expo', date: '2026-10-05', location: 'London, UK', status: 'upcoming' },
 ];
 
-const initialBooths: Booth[] = [
-  { 
-    id: 'bth-1', 
-    eventId: 'evt-1', 
-    name: 'Acme Corp Main Booth', 
-    description: 'Showcasing our new AI platform', 
+const defaultBooths: Booth[] = [
+  {
+    id: 'bth-1',
+    eventId: 'evt-1',
+    name: 'Acme Corp Main Booth',
+    description: 'Showcasing our new AI platform',
     representative: 'Jane Doe',
     linkedProductIds: ['prd-1', 'prd-2'],
     formConfig: {
-      requireName: true,
-      requirePhone: true,
-      requireCompany: true,
-      requireDesignation: false,
-      requireLocation: true,
-      requireBudget: false,
-      requireRequirement: false,
-      requireProductInterest: true,
-      requirePurchaseTimeline: false,
-    }
+      requireName: true, requirePhone: true, requireCompany: true,
+      requireDesignation: false, requireLocation: true, requireBudget: false,
+      requireRequirement: false, requireProductInterest: true, requirePurchaseTimeline: false,
+    },
   },
 ];
 
-const initialProducts: Product[] = [
+const defaultProducts: Product[] = [
   { id: 'prd-1', name: 'Enterprise AI Suite', description: 'Complete AI automation platform', fileUrl: 'https://example.com/catalog.pdf' },
   { id: 'prd-2', name: 'Analytics API', description: 'Real-time data engine', fileUrl: 'https://example.com/api.pdf' },
 ];
@@ -63,15 +58,24 @@ const initialProducts: Product[] = [
 export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [events, setEvents] = useState<Event[]>(initialEvents);
-  const [booths, setBooths] = useState<Booth[]>(initialBooths);
-  const [products, setProducts] = useState<Product[]>(initialProducts);
-  const [leads, setLeads] = useState<Lead[]>([]);
-  const [webhookUrl, setWebhookUrlState] = useState<string>(localStorage.getItem('gasWebhookUrl') || '');
+  const [events, setEvents] = useState<Event[]>(() => loadFromStorage(STORAGE_KEYS.events, defaultEvents));
+  const [booths, setBooths] = useState<Booth[]>(() => loadFromStorage(STORAGE_KEYS.booths, defaultBooths));
+  const [products, setProducts] = useState<Product[]>(() => loadFromStorage(STORAGE_KEYS.products, defaultProducts));
+  const [leads, setLeads] = useState<Lead[]>(() => loadFromStorage(STORAGE_KEYS.leads, []));
+  const [webhookUrl, setWebhookUrlState] = useState<string>(() => localStorage.getItem(STORAGE_KEYS.webhookUrl) || '');
+  const [notes, setNotes] = useState<Note[]>(() => loadFromStorage(STORAGE_KEYS.notes, []));
+
+  // Persist data to localStorage
+  useEffect(() => { saveToStorage(STORAGE_KEYS.events, events); }, [events]);
+  useEffect(() => { saveToStorage(STORAGE_KEYS.booths, booths); }, [booths]);
+  useEffect(() => { saveToStorage(STORAGE_KEYS.products, products); }, [products]);
+  useEffect(() => { saveToStorage(STORAGE_KEYS.leads, leads); }, [leads]);
+  useEffect(() => { saveToStorage(STORAGE_KEYS.notes, notes); }, [notes]);
 
   useEffect(() => {
     const unsubscribe = initAuth(
-      (user) => {
+      (user, token) => {
+        setAccessToken(token);
         setCurrentUser({ id: user.uid, name: user.displayName || 'User', email: user.email || '', role: 'owner' });
         setIsAuthenticated(true);
       },
@@ -84,61 +88,56 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   }, []);
 
   const login = async () => {
-    try {
-      await googleSignIn();
-    } catch (error) {
-      console.error(error);
+    const result = await googleSignIn();
+    if (result) {
+      setCurrentUser({ id: result.user.uid, name: result.user.displayName || 'User', email: result.user.email || '', role: 'owner' });
+      setIsAuthenticated(true);
     }
   };
 
   const logout = async () => {
     await googleSignOut();
+    setCurrentUser(null);
+    setIsAuthenticated(false);
   };
 
-  const [notes, setNotes] = useState<Note[]>(() => {
-    try { return JSON.parse(localStorage.getItem('user_notes') || '[]'); } catch { return []; }
-  });
-
-  useEffect(() => {
-    localStorage.setItem('user_notes', JSON.stringify(notes));
-  }, [notes]);
-
   const setWebhookUrl = (url: string) => {
-    localStorage.setItem('gasWebhookUrl', url);
+    localStorage.setItem(STORAGE_KEYS.webhookUrl, url);
     setWebhookUrlState(url);
   };
 
   const addEvent = (event: Omit<Event, 'id'>) => {
     const id = `evt-${Date.now()}`;
-    setEvents([...events, { ...event, id }]);
+    setEvents(prev => [...prev, { ...event, id }]);
     return id;
   };
 
   const updateEvent = async (id: string, updates: Partial<Event>) => {
-    setEvents(prev => prev.map(e => e.id === id ? { ...e, ...updates } : e));
-    
-    // Sync to Google Calendar
-    const event = events.find(e => e.id === id);
-    if (event?.calendarEventId) {
+    let calendarEventId: string | undefined;
+    setEvents(prev => {
+      const existing = prev.find(e => e.id === id);
+      calendarEventId = existing?.calendarEventId;
+      return prev.map(e => e.id === id ? { ...e, ...updates } : e);
+    });
+
+    if (calendarEventId) {
       const token = await getAccessToken();
       if (token) {
         try {
-          await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${event.calendarEventId}`, {
+          const existing = events.find(e => e.id === id);
+          await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${calendarEventId}`, {
             method: 'PATCH',
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
+            headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              summary: updates.name !== undefined ? updates.name : event.name,
-              location: updates.location !== undefined ? updates.location : event.location,
-              description: updates.description !== undefined ? updates.description : event.description,
-              start: updates.date ? { date: updates.date } : { date: event.date },
-              end: updates.date ? { date: updates.date } : { date: event.date },
+              summary: updates.name ?? existing?.name,
+              location: updates.location ?? existing?.location,
+              description: updates.description ?? existing?.description,
+              start: { date: updates.date ?? existing?.date },
+              end: { date: updates.date ?? existing?.date },
             }),
           });
         } catch (error) {
-          console.error("Failed to update event in calendar", error);
+          console.error('Failed to update event in calendar', error);
         }
       }
     }
@@ -148,58 +147,56 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const event = events.find(e => e.id === id);
     setEvents(prev => prev.filter(e => e.id !== id));
     setBooths(prev => prev.filter(b => b.eventId !== id));
-    
+
     if (event?.calendarEventId) {
       const token = await getAccessToken();
       if (token) {
         try {
           await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${event.calendarEventId}`, {
             method: 'DELETE',
-            headers: {
-              'Authorization': `Bearer ${token}`,
-            },
+            headers: { 'Authorization': `Bearer ${token}` },
           });
         } catch (error) {
-          console.error("Failed to delete event from calendar", error);
+          console.error('Failed to delete event from calendar', error);
         }
       }
     }
   };
 
   const addBooth = (booth: Omit<Booth, 'id'>) => {
-    setBooths([...booths, { ...booth, id: `bth-${Date.now()}` }]);
+    setBooths(prev => [...prev, { ...booth, id: `bth-${Date.now()}` }]);
   };
 
   const updateBooth = (id: string, updates: Partial<Booth>) => {
-    setBooths(booths.map(b => b.id === id ? { ...b, ...updates } : b));
+    setBooths(prev => prev.map(b => b.id === id ? { ...b, ...updates } : b));
   };
 
   const deleteBooth = (id: string) => {
-    setBooths(booths.filter(b => b.id !== id));
+    setBooths(prev => prev.filter(b => b.id !== id));
   };
 
   const addProduct = (product: Omit<Product, 'id'>) => {
-    setProducts([...products, { ...product, id: `prd-${Date.now()}` }]);
+    setProducts(prev => [...prev, { ...product, id: `prd-${Date.now()}` }]);
   };
 
   const updateProduct = (id: string, updates: Partial<Product>) => {
-    setProducts(products.map(p => p.id === id ? { ...p, ...updates } : p));
+    setProducts(prev => prev.map(p => p.id === id ? { ...p, ...updates } : p));
   };
 
   const deleteProduct = (id: string) => {
-    setProducts(products.filter(p => p.id !== id));
+    setProducts(prev => prev.filter(p => p.id !== id));
   };
 
   const addNote = (note: Omit<Note, 'id' | 'createdAt'>) => {
-    setNotes([{ ...note, id: `nt-${Date.now()}`, createdAt: new Date().toISOString() }, ...notes]);
+    setNotes(prev => [{ ...note, id: `nt-${Date.now()}`, createdAt: new Date().toISOString() }, ...prev]);
   };
 
   const updateNote = (id: string, updates: Partial<Note>) => {
-    setNotes(notes.map(n => n.id === id ? { ...n, ...updates } : n));
+    setNotes(prev => prev.map(n => n.id === id ? { ...n, ...updates } : n));
   };
 
   const deleteNote = (id: string) => {
-    setNotes(notes.filter(n => n.id !== id));
+    setNotes(prev => prev.filter(n => n.id !== id));
   };
 
   const addLead = async (leadData: Omit<Lead, 'id' | 'timestamp'>) => {
@@ -208,7 +205,6 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       id: `ld-${Date.now()}`,
       timestamp: new Date().toISOString(),
     };
-    
     setLeads(prev => [newLead, ...prev]);
 
     if (webhookUrl) {
@@ -216,9 +212,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         await fetch(webhookUrl, {
           method: 'POST',
           mode: 'no-cors',
-          headers: {
-            'Content-Type': 'application/json',
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(newLead),
         });
       } catch (error) {
@@ -231,38 +225,39 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setLeads(prev => prev.map(l => l.id === id ? { ...l, status } : l));
   };
 
+  const getProductName = useCallback((productId: string) => {
+    return products.find(p => p.id === productId)?.name ?? productId;
+  }, [products]);
+
   const syncEventsToCalendar = async () => {
     const token = await getAccessToken();
     if (!token) return;
 
-    // 1. Pull events from Google Calendar
     try {
       const timeMin = new Date();
       timeMin.setMonth(timeMin.getMonth() - 1);
-      
-      const res = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(timeMin.toISOString())}&maxResults=50&orderBy=startTime&singleEvents=true`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await fetch(
+        `https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(timeMin.toISOString())}&maxResults=50&orderBy=startTime&singleEvents=true`,
+        { headers: { 'Authorization': `Bearer ${token}` } }
+      );
       const data = await res.json();
-      
+
       if (data.items) {
         setEvents(prev => {
           const newEvents = [...prev];
           let updated = false;
-          
           for (const item of data.items) {
-            const existing = newEvents.find(e => e.calendarEventId === item.id);
-            if (!existing) {
+            if (!newEvents.find(e => e.calendarEventId === item.id)) {
               const startDate = item.start.date || (item.start.dateTime ? item.start.dateTime.split('T')[0] : null);
               if (startDate) {
                 newEvents.push({
-                  id: `evt-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
+                  id: `evt-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
                   name: item.summary || 'Untitled Event',
                   date: startDate,
                   location: item.location || '',
                   description: item.description || '',
                   status: 'upcoming',
-                  calendarEventId: item.id
+                  calendarEventId: item.id,
                 });
                 updated = true;
               }
@@ -272,34 +267,29 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         });
       }
     } catch (error) {
-      console.error("Failed to pull events from calendar", error);
+      console.error('Failed to pull events from calendar', error);
     }
 
-    // 2. Push unsynced local events
-    for (const event of events) {
-      if (!event.calendarEventId) {
-        try {
-          const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
-            method: 'POST',
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              summary: event.name,
-              location: event.location,
-              description: event.description || 'Synced from LeadCapture App',
-              start: { date: event.date },
-              end: { date: event.date },
-            }),
-          });
-          const data = await res.json();
-          if (data.id) {
-            updateEvent(event.id, { calendarEventId: data.id });
-          }
-        } catch (error) {
-          console.error("Failed to sync event to calendar", error);
+    const unsynced = events.filter(e => !e.calendarEventId);
+    for (const event of unsynced) {
+      try {
+        const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            summary: event.name,
+            location: event.location,
+            description: event.description || 'Synced from LeadCapture App',
+            start: { date: event.date },
+            end: { date: event.date },
+          }),
+        });
+        const data = await res.json();
+        if (data.id) {
+          setEvents(prev => prev.map(e => e.id === event.id ? { ...e, calendarEventId: data.id } : e));
         }
+      } catch (error) {
+        console.error('Failed to sync event to calendar', error);
       }
     }
   };
@@ -307,17 +297,14 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const syncEventToCalendar = async (id: string) => {
     const token = await getAccessToken();
     if (!token) return;
-    
+
     const event = events.find(e => e.id === id);
     if (!event || event.calendarEventId) return;
 
     try {
       const res = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events', {
         method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
+        headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           summary: event.name,
           location: event.location,
@@ -328,10 +315,10 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       });
       const data = await res.json();
       if (data.id) {
-        updateEvent(event.id, { calendarEventId: data.id });
+        setEvents(prev => prev.map(e => e.id === id ? { ...e, calendarEventId: data.id } : e));
       }
     } catch (error) {
-      console.error("Failed to sync event to calendar", error);
+      console.error('Failed to sync event to calendar', error);
     }
   };
 
@@ -339,10 +326,15 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     <StoreContext.Provider value={{
       currentUser: currentUser as User,
       isAuthenticated,
-      login,
-      logout,
+      login, logout,
       events, booths, products, leads, notes, webhookUrl,
-      addEvent, updateEvent, deleteEvent, addBooth, updateBooth, deleteBooth, addProduct, updateProduct, deleteProduct, addLead, updateLeadStatus, addNote, updateNote, deleteNote, setWebhookUrl, syncEventsToCalendar, syncEventToCalendar
+      addEvent, updateEvent, deleteEvent,
+      addBooth, updateBooth, deleteBooth,
+      addProduct, updateProduct, deleteProduct,
+      addLead, updateLeadStatus,
+      addNote, updateNote, deleteNote,
+      setWebhookUrl, syncEventsToCalendar, syncEventToCalendar,
+      getProductName,
     }}>
       {children}
     </StoreContext.Provider>

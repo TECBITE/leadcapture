@@ -4,14 +4,16 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, Legend, ResponsiveContainer,
-  LineChart, Line, PieChart, Pie, Cell, AreaChart, Area
+  PieChart, Pie, Cell, AreaChart, Area
 } from 'recharts';
-import { Activity, Users, TrendingUp, Calendar, Store, Filter } from 'lucide-react';
+import { Users, TrendingUp, Calendar, Store, Filter } from 'lucide-react';
+import { useI18n } from '@/src/i18n';
 
 const COLORS = ['#4f46e5', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#10b981', '#3b82f6'];
 
 export default function Analytics() {
-  const { leads, events, booths, products } = useStore();
+  const { leads, events, booths } = useStore();
+  const { t, locale } = useI18n();
   const [selectedEventId, setSelectedEventId] = useState<string>('all');
 
   // Compute overall stats
@@ -37,12 +39,12 @@ export default function Analytics() {
   // Leads over time (by date)
   const timelineData = useMemo(() => {
     const counts = filteredLeads.reduce((acc, lead) => {
-      const date = new Date(lead.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+      const date = new Date(lead.timestamp).toLocaleDateString(locale, { month: 'short', day: 'numeric' });
       acc[date] = (acc[date] || 0) + 1;
       return acc;
     }, {} as Record<string, number>);
-    return Object.entries(counts).map(([date, count]) => ({ date, count })).sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-  }, [filteredLeads]);
+    return Object.entries(counts).map(([date, count]) => ({ date, count }));
+  }, [filteredLeads, locale]);
 
   // Compare Events (Leads per event)
   const eventComparisonData = useMemo(() => {
@@ -70,26 +72,22 @@ export default function Analytics() {
     }).sort((a, b) => b.leads - a.leads);
   }, [booths, leads, selectedEventId]);
 
-  // Products Interest (if we assume lead products represent interest, though leads don't currently track product arrays in types, 
-  // they might track `interestedIn` or similar. Let's use lead notes or just mock it based on booth product counts for now, or just show product distribution by booth)
-  const productsPerBoothData = useMemo(() => {
-    return booths.map(booth => {
-      const linkedProducts = booth.linkedProductIds?.length || 0;
-      return {
-        name: booth.name,
-        products: linkedProducts
-      }
-    }).sort((a, b) => b.products - a.products).slice(0, 5);
-  }, [booths]);
+  // Product interest distribution
+  const productInterestData = useMemo(() => {
+    const counts = filteredLeads.reduce((acc, lead) => {
+      const key = lead.productInterest || 'General';
+      acc[key] = (acc[key] || 0) + 1;
+      return acc;
+    }, {} as Record<string, number>);
+    return Object.entries(counts).map(([name, value]) => ({ name, value: value as number })).sort((a, b) => b.value - a.value).slice(0, 5);
+  }, [filteredLeads]);
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
-          <h2 className="text-[26px] font-extrabold tracking-tight text-slate-900 dark:text-slate-100">Deep Analytics</h2>
-          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            Comprehensive data insights comparing events, booths, and lead generation performance.
-          </p>
+          <h2 className="text-[26px] font-extrabold tracking-tight text-slate-900 dark:text-slate-100">{t('analytics.title')}</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">{t('analytics.desc')}</p>
         </div>
         <div className="flex items-center gap-2">
           <Filter className="h-4 w-4 text-slate-500" />
@@ -98,7 +96,7 @@ export default function Analytics() {
               <SelectValue placeholder="Filter by Event" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Events Overview</SelectItem>
+              <SelectItem value="all">{t('analytics.filterAll')}</SelectItem>
               {events.map(e => (
                 <SelectItem key={e.id} value={e.id}>{e.name}</SelectItem>
               ))}
@@ -110,12 +108,12 @@ export default function Analytics() {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card className="shadow-sm border-slate-200/60 dark:border-slate-800/60">
           <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-            <CardTitle className="text-sm font-medium text-slate-600 dark:text-slate-400">Total Leads</CardTitle>
+            <CardTitle className="text-sm font-medium text-slate-600 dark:text-slate-400">{t('analytics.totalLeads')}</CardTitle>
             <Users className="h-4 w-4 text-indigo-600" />
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold">{filteredLeads.length}</div>
-            <p className="text-xs text-slate-500 mt-1">From selected filter</p>
+            <p className="text-xs text-slate-500 mt-1">{t('analytics.fromFilter')}</p>
           </CardContent>
         </Card>
         <Card className="shadow-sm border-slate-200/60 dark:border-slate-800/60">
@@ -145,9 +143,9 @@ export default function Analytics() {
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold">
-              {filteredLeads.length > 0 ? Math.round((filteredLeads.filter(l => l.status === 'Hot').length / filteredLeads.length) * 100) : 0}%
+              {filteredLeads.length > 0 ? Math.round((filteredLeads.filter(l => l.status === 'qualified').length / filteredLeads.length) * 100) : 0}%
             </div>
-            <p className="text-xs text-slate-500 mt-1">Hot leads ratio</p>
+            <p className="text-xs text-slate-500 mt-1">{t('analytics.qualifiedRatio')}</p>
           </CardContent>
         </Card>
       </div>
@@ -178,7 +176,7 @@ export default function Analytics() {
                 </AreaChart>
               </ResponsiveContainer>
             ) : (
-              <div className="h-full flex items-center justify-center text-slate-400 text-sm">No data available</div>
+              <div className="h-full flex items-center justify-center text-slate-400 text-sm">{t('analytics.noData')}</div>
             )}
           </CardContent>
         </Card>
@@ -210,7 +208,7 @@ export default function Analytics() {
                 </PieChart>
               </ResponsiveContainer>
             ) : (
-              <div className="h-full flex items-center justify-center text-slate-400 text-sm">No data available</div>
+              <div className="h-full flex items-center justify-center text-slate-400 text-sm">{t('analytics.noData')}</div>
             )}
           </CardContent>
         </Card>
@@ -239,7 +237,7 @@ export default function Analytics() {
                   </BarChart>
                 </ResponsiveContainer>
               ) : (
-                <div className="h-full flex items-center justify-center text-slate-400 text-sm">No data available</div>
+                <div className="h-full flex items-center justify-center text-slate-400 text-sm">{t('analytics.noData')}</div>
               )}
             </CardContent>
           </Card>
@@ -266,7 +264,7 @@ export default function Analytics() {
                 </BarChart>
               </ResponsiveContainer>
             ) : (
-              <div className="h-full flex items-center justify-center text-slate-400 text-sm">No data available</div>
+              <div className="h-full flex items-center justify-center text-slate-400 text-sm">{t('analytics.noData')}</div>
             )}
           </CardContent>
         </Card>
